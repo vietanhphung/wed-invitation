@@ -19,5 +19,6 @@
   "17": "Wedding photo gallery — AWS infrastructure",
   "18": "aws.js",
   "19": "build.sh",
-  "20": "gallery/config.js"
+  "20": "gallery/config.js",
+  "21": "load-test.mjs"
 }

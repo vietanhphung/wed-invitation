@@ -68,12 +68,22 @@ const BATCH = 60;
 const tiles = new Map(); // key -> <li>, always the first tiles.size photos of `photos`
 const thumbUrl = p => `${cdn}/${p.thumb || p.key}`;
 
+// Spinning maple leaf (gallery.css .loading) on `host` until `img` has loaded, or finally failed.
+function showLeaf(img, host, fallback) {
+  host.classList.add('loading');
+  img.addEventListener('load', () => host.classList.remove('loading'));
+  img.addEventListener('error', () => {
+    if (fallback && img.src !== fallback) img.src = fallback;
+    else host.classList.remove('loading');
+  });
+}
+
 function tile(p) {
   const li = make('li', { className: 'g-tile' });
   li.dataset.key = p.key;
   const btn = make('button', { type: 'button', className: 'g-open', ariaLabel: 'Xem ảnh' });
   const img = make('img', { src: thumbUrl(p), alt: '', loading: 'lazy', decoding: 'async' });
-  img.addEventListener('error', () => { if (img.src !== `${cdn}/${p.key}`) img.src = `${cdn}/${p.key}`; }, { once: true });
+  showLeaf(img, li, `${cdn}/${p.key}`); // no thumbnail -> full photo
   btn.appendChild(img);
   btn.addEventListener('click', () => openLightbox(photos.findIndex(x => x.key === p.key)));
   li.appendChild(btn);
@@ -246,13 +256,15 @@ function endAdmin() {
 let lbIndex = 0;
 function openLightbox(i) {
   lbIndex = i;
-  $('#lb-img').src = `${cdn}/${photos[i].key}`;
   const d = $('#lightbox');
+  d.classList.add('loading');
+  $('#lb-img').src = `${cdn}/${photos[i].key}`;
   if (!d.open) d.showModal();
 }
 const step = n => photos.length && openLightbox((lbIndex + n + photos.length) % photos.length);
 function setupLightbox() {
   const d = $('#lightbox');
+  showLeaf($('#lb-img'), d);
   $('#lb-close').addEventListener('click', () => d.close());
   $('#lb-prev').addEventListener('click', () => step(-1));
   $('#lb-next').addEventListener('click', () => step(1));
@@ -294,7 +306,9 @@ async function loadCarousel() {
   track.replaceChildren(...[...base, ...base].map((src, i) => {
     const li = make('li', { className: 'g-slide' });
     if (i >= urls.length) li.setAttribute('aria-hidden', 'true'); // repeats are decoration
-    li.appendChild(make('img', { src, alt: '', loading: i < 4 ? 'eager' : 'lazy', decoding: 'async' }));
+    const img = make('img', { src, alt: '', loading: i < 4 ? 'eager' : 'lazy', decoding: 'async' });
+    showLeaf(img, li, img.src.replace('/thumb/', '/')); // no thumbnail -> full photo
+    li.appendChild(img);
     return li;
   }));
   track.style.setProperty('--marquee-duration', `${base.length * SECONDS_PER_PHOTO}s`);

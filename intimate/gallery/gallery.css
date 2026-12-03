@@ -14,7 +14,7 @@
 .g-track{display:flex;width:max-content;margin:0;padding:0;list-style:none;animation:g-marquee var(--marquee-duration,40s) linear infinite}
 .g-carousel:hover .g-track,.g-track.paused{animation-play-state:paused}
 /* margin (not gap) so the doubled list is exactly twice one copy -> seamless at -50% */
-.g-slide{flex:0 0 auto;width:clamp(200px,58vw,300px);aspect-ratio:4/5;margin-right:12px;overflow:hidden;background:var(--beige)}
+.g-slide{flex:0 0 auto;width:clamp(200px,58vw,300px);aspect-ratio:4/5;margin-right:12px;position:relative;overflow:hidden;background:var(--beige)}
 .g-slide img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
 @keyframes g-marquee{to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){
@@ -46,7 +46,7 @@
 .g-count:empty{display:none}
 .g-all-head+.g-note,.g-all-head~.g-empty{margin-top:clamp(28px,4vw,40px)}
 .g-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,220px),1fr));gap:clamp(8px,1.4vw,16px);margin:clamp(28px,4vw,40px) 0 0;padding:0;list-style:none}
-.g-tile{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--beige)}
+.g-tile{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--beige);content-visibility:auto} /* off-screen tiles don't animate */
 .g-open{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
 .g-open img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}
 .g-open:hover img{transform:scale(1.03)}
@@ -68,3 +68,11 @@
 @media (max-width:560px){
   .g-lb-prev,.g-lb-next{top:auto;bottom:18px;transform:none}
 }
+
+/* spinning maple leaf while a photo loads (same leaf as the invitation) */
+.loading::after{content:"";position:absolute;top:50%;left:50%;width:38px;height:38px;margin:-19px 0 0 -19px;background:var(--maple);opacity:.75;pointer-events:none;-webkit-mask:var(--leaf) center/contain no-repeat;mask:var(--leaf) center/contain no-repeat;animation:g-leaf 1.8s linear infinite}
+.loading{--leaf:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='currentColor'%3E%3Cpath d='M12 1.5l1.6 3.6 2.2-1.1-.6 4.4 3.3-2.6.8 2.1 3.2-.6-1.4 3.4 1.4.9-4.6 3.3.7 1.8-4.3-.6-.1 4.4h-.8l-.1-4.4-4.3.6.7-1.8-4.6-3.3 1.4-.9L1.5 9.3l3.2.6.8-2.1 3.3 2.6-.6-4.4 2.2 1.1z'/%3E%3Cpath d='M11.6 18.5h.8V23h-.8z'/%3E%3C/svg%3E")}
+.g-lightbox.loading::after{width:56px;height:56px;margin:-28px 0 0 -28px;background:var(--sand)}
+.g-lightbox.loading img{opacity:0} /* hide the previous photo while the next one loads */
+@keyframes g-leaf{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.loading::after{animation:none}}
