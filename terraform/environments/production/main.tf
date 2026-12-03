@@ -39,6 +39,7 @@ module "photo_storage" {
   gallery_prefix               = var.photo_prefix
   allowed_origins              = local.origins
   original_retention_days      = var.original_retention_days
+  original_backup_days         = var.original_backup_days
   deleted_photo_retention_days = var.deleted_photo_retention_days
   cloudfront_distribution_arn  = module.cloudfront.distribution_arn
 }

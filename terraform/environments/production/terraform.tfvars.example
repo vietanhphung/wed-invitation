@@ -25,4 +25,5 @@ lambda_timeout      = 60
 
 # Retention
 original_retention_days      = 14
+original_backup_days         = 30 # full-quality originals, private
 deleted_photo_retention_days = 30

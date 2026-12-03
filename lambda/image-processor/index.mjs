@@ -124,44 +124,60 @@ async function processOriginal(bucket, key) {
 
 /*
   The manifest is rebuilt from a full listing of gallery/, so it is always complete.
-  Two invocations can race (both list, the older listing writes last), so the write is
-  conditional on the manifest's ETag from before the listing; on 412 we list again.
+  Invocations can race (both list, the older listing writes last), so the write is conditional on
+  the manifest's ETag from before the listing. On a collision we start over — and usually find that
+  the winner already listed our photo, so there is nothing left to write. That keeps big bursts
+  from fighting over the file; the random, growing waits spread out the rest.
 */
-export async function rebuildManifest(bucket, attempt = 1) {
-  let etag;
-  try {
-    etag = (await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: cfg.manifestKey }))).ETag;
-  } catch (e) {
-    if (!isNotFound(e)) throw e;
-  }
+const MANIFEST_ATTEMPTS = 12;
 
-  const objects = [];
-  let token;
-  do {
-    const page = await s3.send(new ListObjectsV2Command({
-      Bucket: bucket, Prefix: cfg.galleryPrefix, ContinuationToken: token
-    }));
-    objects.push(...(page.Contents || []));
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
-
-  const manifest = buildManifest(objects, cfg);
+async function currentManifest(bucket) {
   try {
-    await s3.send(new PutObjectCommand({
-      Bucket: bucket,
-      Key: cfg.manifestKey,
-      Body: JSON.stringify(manifest),
-      ContentType: 'application/json',
-      CacheControl: `public, max-age=${cfg.manifestMaxAge}`,
-      ...(etag ? { IfMatch: etag } : { IfNoneMatch: '*' })
-    }));
-    log('info', 'manifest written', { count: manifest.count });
+    const o = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: cfg.manifestKey }));
+    const text = await o.Body.transformToString();
+    let photos = null;
+    try { photos = JSON.parse(text).photos; } catch { /* unreadable: rewrite it */ }
+    return { etag: o.ETag, photos };
   } catch (e) {
-    const status = e?.$metadata?.httpStatusCode;
-    if ((status === 412 || status === 409) && attempt < 5) {
-      await new Promise(r => setTimeout(r, 100 * attempt + Math.random() * 200));
-      return rebuildManifest(bucket, attempt + 1);
-    }
+    if (isNotFound(e)) return {};
     throw e;
+  }
+}
+
+export async function rebuildManifest(bucket) {
+  for (let attempt = 1; ; attempt++) {
+    const { etag, photos } = await currentManifest(bucket); // must be read before listing
+
+    const objects = [];
+    let token;
+    do {
+      const page = await s3.send(new ListObjectsV2Command({
+        Bucket: bucket, Prefix: cfg.galleryPrefix, ContinuationToken: token
+      }));
+      objects.push(...(page.Contents || []));
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+
+    const manifest = buildManifest(objects, cfg);
+    if (etag && JSON.stringify(photos) === JSON.stringify(manifest.photos)) {
+      log('info', 'manifest already current', { count: manifest.count, attempt });
+      return;
+    }
+    try {
+      await s3.send(new PutObjectCommand({
+        Bucket: bucket,
+        Key: cfg.manifestKey,
+        Body: JSON.stringify(manifest),
+        ContentType: 'application/json',
+        CacheControl: `public, max-age=${cfg.manifestMaxAge}`,
+        ...(etag ? { IfMatch: etag } : { IfNoneMatch: '*' })
+      }));
+      log('info', 'manifest written', { count: manifest.count, attempt });
+      return;
+    } catch (e) {
+      const status = e?.$metadata?.httpStatusCode;
+      if ((status !== 412 && status !== 409) || attempt >= MANIFEST_ATTEMPTS) throw e;
+      await new Promise(r => setTimeout(r, 50 + Math.random() * Math.min(3000, 150 * 2 ** attempt)));
+    }
   }
 }

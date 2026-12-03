@@ -93,12 +93,18 @@ async function run(total, guests) {
 }
 
 async function clean() {
-  const { S3Client, DeleteObjectCommand } = await import('@aws-sdk/client-s3');
+  const { S3Client, DeleteObjectCommand, ListObjectVersionsCommand } = await import('@aws-sdk/client-s3');
   const s3 = new S3Client({});
   const ids = JSON.parse(fs.readFileSync(IDS_FILE, 'utf8'));
   for (const id of ids) {
     for (const Key of [`${C.originalPrefix}${id}.jpg`, `${C.photoPrefix}${id}.webp`]) {
       await s3.send(new DeleteObjectCommand({ Bucket: C.bucket, Key })); // the Lambda removes the thumbnail
+    }
+    // Hidden originals are kept for weeks: purge this test photo's versions so they never mix with guests' files.
+    const Prefix = `${C.originalPrefix}${id}.jpg`;
+    const v = await s3.send(new ListObjectVersionsCommand({ Bucket: C.bucket, Prefix }));
+    for (const { Key, VersionId } of [...(v.Versions || []), ...(v.DeleteMarkers || [])]) {
+      if (Key === Prefix) await s3.send(new DeleteObjectCommand({ Bucket: C.bucket, Key, VersionId }));
     }
   }
   fs.renameSync(IDS_FILE, `${IDS_FILE}.cleaned`);

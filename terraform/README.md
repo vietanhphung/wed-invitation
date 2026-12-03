@@ -170,6 +170,16 @@ cd lambda/image-processor && npm ci
 AWS_PROFILE=wedding AWS_REGION=us-east-2 node backfill-thumbs.mjs <photo_bucket_name>
 ```
 
+## Full-quality originals
+
+The album keeps copies of at most 1600 px. Each guest's original stays in S3 as a hidden old
+version for `original_backup_days` (30) after processing; guests cannot read it. Download them
+all before then (re-running skips files already downloaded):
+```bash
+cd lambda/image-processor && npm ci
+AWS_PROFILE=wedding AWS_REGION=us-east-2 node download-originals.mjs <photo_bucket_name> ~/wedding-originals
+```
+
 ## Troubleshooting
 
 | Symptom | Check |

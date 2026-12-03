@@ -60,8 +60,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "photos" {
     expiration {
       days = var.original_retention_days
     }
+    # The processor "deletes" an original after converting it; versioning keeps that hidden copy
+    # this long so full-quality files can be downloaded (download-originals.mjs).
     noncurrent_version_expiration {
-      noncurrent_days = 1
+      noncurrent_days = var.original_backup_days
     }
   }
 

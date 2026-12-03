@@ -23,6 +23,11 @@ variable "original_retention_days" {
   type        = number
 }
 
+variable "original_backup_days" {
+  description = "Days the hidden full-quality original is kept after processing."
+  type        = number
+}
+
 variable "deleted_photo_retention_days" {
   description = "Days a deleted gallery photo stays restorable (noncurrent version)."
   type        = number

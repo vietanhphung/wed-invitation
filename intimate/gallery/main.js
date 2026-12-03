@@ -155,53 +155,131 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'im
   'image/heif': 'heif', 'image/gif': 'gif', 'image/avif': 'avif', 'image/tiff': 'tif' };
 const extFor = f => EXT[f.type] || (f.name.match(/\.([a-z0-9]{1,5})$/i)?.[1] || 'jpg').toLowerCase();
 
-async function uploadOne(file) {
-  const c = await credentials('guest');
-  const key = `${C.originalPrefix}${crypto.randomUUID()}.${extFor(file)}`;
-  const { url, headers } = await signS3({
-    method: 'PUT', bucket: C.bucket, region: C.region, key, credentials: c,
-    headers: { 'content-type': file.type || 'application/octet-stream' }
+/* Built for weak venue Wi-Fi:
+   - every photo keeps one S3 key for all its attempts, so a retry can never create a duplicate;
+   - an attempt is given up only when no bytes move for STALL_MS (slow but moving is fine);
+   - failed attempts are repeated with growing pauses, waiting for the phone to be online;
+   - what still fails stays in `unsent` behind the "Gửi lại" button. */
+const RETRY_WAITS = [1500, 4000, 10000, 20000]; // pauses between the 5 attempts, ms
+const STALL_MS = 45000;
+let unsent = [];      // [{ file, key }]
+let sending = false;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+function put(url, headers, file, onProgress) {
+  return new Promise((resolve, reject) => { // XHR: fetch has no upload progress
+    const x = new XMLHttpRequest();
+    let timer;
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => x.abort(), STALL_MS); };
+    const fail = msg => () => { clearTimeout(timer); reject(new Error(msg)); };
+    x.open('PUT', url);
+    Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
+    x.upload.onprogress = e => { alive(); onProgress(e.loaded); };
+    x.onload = () => { clearTimeout(timer); x.status >= 200 && x.status < 300 ? resolve() : reject(Object.assign(new Error(`S3 ${x.status}`), { status: x.status })); };
+    x.onerror = fail('network');
+    x.onabort = fail('stalled');
+    alive();
+    x.send(file);
   });
-  const res = await fetch(url, { method: 'PUT', headers, body: file });
-  if (!res.ok) throw new Error(`S3 ${res.status}`);
 }
 
-async function uploadAll(files) {
-  const list = [...files];
-  const tooBig = list.filter(f => f.size > maxBytes);
-  const notImage = list.filter(f => f.type && !f.type.startsWith('image/'));
-  const ok = list.filter(f => !tooBig.includes(f) && !notImage.includes(f));
-  if (!ok.length) {
-    status(tooBig.length ? `Ảnh quá lớn (tối đa ${C.maxUploadMb} MB).` : 'Vui lòng chọn tệp ảnh.');
-    return;
-  }
+async function online() { // resolves when the phone is back online (or after 60 s, to try anyway)
+  if (navigator.onLine !== false) return;
+  await Promise.race([new Promise(r => addEventListener('online', r, { once: true })), pause(60e3)]);
+}
 
-  const picker = $('#file-input');
-  picker.disabled = true;
-  $('.g-pick').classList.add('busy');
-  let done = 0, failed = 0;
-  status(`Đang gửi 0/${ok.length} ảnh…`);
-  const queue = [...ok];
+async function uploadOne(item, onProgress) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await online();
+      const { url, headers } = await signS3({
+        method: 'PUT', bucket: C.bucket, region: C.region, key: item.key, credentials: await credentials('guest'),
+        headers: { 'content-type': item.file.type || 'application/octet-stream' }
+      });
+      return await put(url, headers, item.file, onProgress);
+    } catch (e) {
+      console.warn('upload attempt failed', attempt + 1, e);
+      onProgress(0);
+      if (e.status === 403) creds = null; // expired credentials: get new ones
+      if (attempt >= RETRY_WAITS.length) throw e;
+      await pause(RETRY_WAITS[attempt] * (0.75 + Math.random() / 2));
+    }
+  }
+}
+
+// Keep the screen on while sending: a locked phone suspends the page (ignored where unsupported).
+let wakeLock = null;
+async function keepAwake() {
+  try { if (sending && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* low battery etc. */ }
+  if (!sending) letSleep();
+}
+function letSleep() { wakeLock?.release().catch(() => {}); wakeLock = null; }
+
+function setSending(on) {
+  sending = on;
+  $('#file-input').disabled = on;
+  $('.g-pick').classList.toggle('busy', on);
+  const back = $('.g-back'); // don't invite guests to leave while photos are on their way
+  if (back) back.hidden = on;
+  $('#retry-btn').hidden = on || !unsent.length;
+  $('#retry-btn').textContent = `Gửi lại ${unsent.length} ảnh`;
+  if (on) keepAwake(); else letSleep();
+}
+
+async function send(items, skipped = 0) {
+  unsent = [];
+  setSending(true);
+  const total = items.reduce((n, i) => n + i.file.size, 0) || 1;
+  const sent = new Map();
+  const failed = [];
+  let done = 0;
+  const show = () => {
+    const bytes = [...sent.values()].reduce((a, n) => a + n, 0);
+    status(navigator.onLine === false
+      ? 'Mất kết nối mạng — ảnh sẽ tự gửi tiếp khi có mạng lại.'
+      : `Đang gửi ${done}/${items.length} ảnh (${Math.min(99, Math.floor(bytes / total * 100))}%)… Vui lòng giữ trang này mở.`);
+  };
+  addEventListener('online', show);
+  addEventListener('offline', show);
+  show();
+  const queue = [...items];
   const worker = async () => {
-    for (let f; (f = queue.shift());) {
-      try { await uploadOne(f); done++; }
-      catch (e) { failed++; console.warn('upload failed', e); }
-      status(`Đang gửi ${done + failed}/${ok.length} ảnh…`);
+    for (let item; (item = queue.shift());) {
+      try {
+        await uploadOne(item, n => { sent.set(item, Math.min(n, item.file.size)); show(); });
+        sent.set(item, item.file.size);
+        done++;
+      } catch { failed.push(item); }
+      show();
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  picker.disabled = false;
-  picker.value = '';
-  $('.g-pick').classList.remove('busy');
+  removeEventListener('online', show);
+  removeEventListener('offline', show);
 
-  const skipped = tooBig.length + notImage.length;
+  unsent = failed;
+  setSending(false);
   status([
     done ? `Đã gửi ${done} ảnh — cảm ơn bạn! Ảnh sẽ hiện trong album sau ít giây.` : '',
-    failed ? `${failed} ảnh chưa gửi được, bạn thử lại nhé.` : '',
+    failed.length ? `${failed.length} ảnh chưa gửi được. Bạn kiểm tra mạng rồi bấm “Gửi lại” nhé.` : '',
     skipped ? `${skipped} tệp bị bỏ qua (không phải ảnh hoặc quá ${C.maxUploadMb} MB).` : ''
   ].filter(Boolean).join(' '));
   if (done && $('#grid')) pollAfterUpload(photos.length + done);
   if (done && $('#carousel')) [8e3, 20e3].forEach(t => setTimeout(loadCarousel, t)); // show their photo once processed
+}
+
+function uploadAll(files) {
+  const list = [...files];
+  const tooBig = list.filter(f => f.size > maxBytes);
+  const ok = list.filter(f => f.size <= maxBytes && (!f.type || f.type.startsWith('image/')));
+  if (!list.length || sending) return;
+  if (!ok.length) {
+    status(tooBig.length ? `Ảnh quá lớn (tối đa ${C.maxUploadMb} MB).` : 'Vui lòng chọn tệp ảnh.');
+    return;
+  }
+  const items = ok.map(file => ({ file, key: `${C.originalPrefix}${crypto.randomUUID()}.${extFor(file)}` }));
+  $('#file-input').value = ''; // the same photos can be picked again
+  send([...unsent, ...items], list.length - ok.length); // earlier failures go along
 }
 
 // Processing takes a few seconds per photo; check more often for a minute.
@@ -336,6 +414,9 @@ function initUpload() {
   $('#max-mb').textContent = C.maxUploadMb || 30;
   if (!configured) { $('#upload-box').hidden = true; return; }
   $('#file-input').addEventListener('change', e => uploadAll(e.target.files));
+  $('#retry-btn').addEventListener('click', () => send(unsent));
+  document.addEventListener('visibilitychange', () => { if (sending) keepAwake(); }); // lock is lost when hidden
+  addEventListener('beforeunload', e => { if (sending || unsent.length) e.preventDefault(); });
 }
 
 async function initAdmin() {

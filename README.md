@@ -92,3 +92,9 @@ GitHub Pages tự cập nhật sau khoảng 1 phút.
 Mỗi lần commit, `tools/stamp_version.sh` tự gắn `?v=<thời gian>` vào `style.css` / `config.js` / `main.js` của cả hai trang,
 để trình duyệt của khách không dùng lẫn file cũ (đã lưu cache) với file mới — lỗi khiến thiệp không mở được.
 Nếu clone repo sang máy khác, chạy một lần: `./tools/install_hooks.sh`.
+
+
+
+# download gallery
+aws s3 sync s3://wedding-production-gallery-photos-813095727808/gallery/ ./wedding-photos/ --exclude "thumb/*" --exclude "index.json" --profile wedding
+

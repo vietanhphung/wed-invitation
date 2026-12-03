@@ -101,6 +101,17 @@ variable "original_retention_days" {
   default     = 14
 }
 
+variable "original_backup_days" {
+  description = "Full-quality originals stay downloadable (privately) this long after processing."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.original_backup_days >= 1
+    error_message = "At least 1 day."
+  }
+}
+
 variable "deleted_photo_retention_days" {
   description = "Admin-deleted photos stay restorable this long."
   type        = number
