@@ -68,7 +68,7 @@ const BATCH = 60;
 const tiles = new Map(); // key -> <li>, always the first tiles.size photos of `photos`
 const thumbUrl = p => `${cdn}/${p.thumb || p.key}`;
 
-// Spinning maple leaf (gallery.css .loading) on `host` until `img` has loaded, or finally failed.
+// Maple leaf fading in and out (gallery.css .loading) on `host` until `img` has loaded, or finally failed.
 function showLeaf(img, host, fallback) {
   host.classList.add('loading');
   img.addEventListener('load', () => host.classList.remove('loading'));

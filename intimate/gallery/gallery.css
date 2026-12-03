@@ -69,10 +69,10 @@
   .g-lb-prev,.g-lb-next{top:auto;bottom:18px;transform:none}
 }
 
-/* spinning maple leaf while a photo loads (same leaf as the invitation) */
-.loading::after{content:"";position:absolute;top:50%;left:50%;width:38px;height:38px;margin:-19px 0 0 -19px;background:var(--maple);opacity:.75;pointer-events:none;-webkit-mask:var(--leaf) center/contain no-repeat;mask:var(--leaf) center/contain no-repeat;animation:g-leaf 1.8s linear infinite}
+/* maple leaf fading in and out while a photo loads (same leaf as the invitation) */
+.loading::after{content:"";position:absolute;top:50%;left:50%;width:38px;height:38px;margin:-19px 0 0 -19px;background:var(--maple);opacity:.75;pointer-events:none;-webkit-mask:var(--leaf) center/contain no-repeat;mask:var(--leaf) center/contain no-repeat;animation:g-leaf 1.1s ease-in-out infinite alternate}
 .loading{--leaf:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='currentColor'%3E%3Cpath d='M12 1.5l1.6 3.6 2.2-1.1-.6 4.4 3.3-2.6.8 2.1 3.2-.6-1.4 3.4 1.4.9-4.6 3.3.7 1.8-4.3-.6-.1 4.4h-.8l-.1-4.4-4.3.6.7-1.8-4.6-3.3 1.4-.9L1.5 9.3l3.2.6.8-2.1 3.3 2.6-.6-4.4 2.2 1.1z'/%3E%3Cpath d='M11.6 18.5h.8V23h-.8z'/%3E%3C/svg%3E")}
 .g-lightbox.loading::after{width:56px;height:56px;margin:-28px 0 0 -28px;background:var(--sand)}
 .g-lightbox.loading img{opacity:0} /* hide the previous photo while the next one loads */
-@keyframes g-leaf{to{transform:rotate(360deg)}}
+@keyframes g-leaf{from{opacity:.08}to{opacity:.85}}
 @media (prefers-reduced-motion:reduce){.loading::after{animation:none}}
